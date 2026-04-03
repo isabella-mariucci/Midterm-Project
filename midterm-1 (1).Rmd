@@ -1,0 +1,223 @@
+---
+title: "STAT 345 Midterm Project"
+font: 12pt
+date: ""
+output:
+  pdf_document: default
+  word_document: default
+  html_document: default
+---
+
+> # Front Desk Report
+
+```{r, include = FALSE}
+library(hoopR)
+library(dplyr)
+library(ggplot2)
+library(sportyR)
+library(stringr)
+library(hexbin)
+library(ggExtra) 
+library(tidyr)
+```
+
+```{r, include = FALSE}
+# Single season test chart to figure out a clean method for gathering and plotting data
+games <- load_nba_schedule(season = c(2014, 2024))
+
+# filter the data to just include games that the Bucks played in 
+bucks_games_2023 <- games %>%
+  filter(season == 2023 |
+         home_abbreviation == "MIL" | 
+         away_abbreviation == "MIL")
+
+pbp_2023 <- load_nba_pbp(game_ids = bucks_games_2023$game_id)
+
+pbp_2023 <- pbp_2023 %>%
+  left_join(
+    bucks_games_2023 %>% select(game_id, season),
+    by = "game_id"
+  )
+
+bucks_shots_2023 <- pbp_2023 %>%
+  filter(home_team_abbrev == "MIL" | 
+         away_team_abbrev == "MIL") %>%
+  filter(shooting_play == TRUE) %>%
+  filter(!is.na(coordinate_x), !is.na(coordinate_y)) %>%
+  mutate(
+    made_shot = ifelse(score_value > 0, "Made", "Missed")
+  )
+
+court_2023 <- geom_basketball(league = "NBA")
+
+
+# adding layers to add the data and make it clean
+court_2023 +
+  geom_point(
+    data = bucks_shots_2023, 
+    aes(x = coordinate_x, y = coordinate_y, color = made_shot),
+    size = 1.5, # Size of the points
+    alpha = 0.5 # Transparency of the points
+  ) +
+  coord_fixed() +
+  scale_color_manual(values = c("Made" = "#003816", "Missed" = "gray")) +
+  labs(
+    title = "Milwaukee Bucks Shot Chart 2023",
+    color = "Shot Result"
+  )
+```
+
+```{r,echo=FALSE,message=FALSE,warning=FALSE}
+# 10 Year Faceted Chart Code, 2015-2024
+# Load in the data for the years selected 
+games <- load_nba_schedule(season = c(2014, 2024))
+
+pbp_15_24 <- load_nba_pbp(season = 2015:2024)
+
+# Check to ensure proper seasons were pulled
+table(pbp_15_24$season)  
+
+# Filter data to just include games the Bucks played in 
+bucks_games_pbp <- pbp_15_24 %>%
+  filter(home_team_abbrev == "MIL" | away_team_abbrev == "MIL")
+
+# Filter for just shots the Bucks took
+bucks_shots_15_24 <- bucks_games_pbp %>%
+  filter(shooting_play == TRUE) %>%
+  filter(!is.na(coordinate_x) & !is.na(coordinate_y)) %>%
+  mutate(
+    made_shot = ifelse(score_value > 0, "Made", "Missed"),
+    season = as.factor(season)  # making sure season is a factor
+  )
+
+# Check to make sure unique games in a season since there were issues with pulling all data from only 2026 
+
+#bucks_shots_15_24 %>% 
+#  group_by(season) %>% 
+# summarize(unique_games = n_distinct(game_id))
+
+# Hexbin density plot to show made/missed shots from 2015 to 2024
+court_15_24 <- geom_basketball(league = "NBA")
+
+court_15_24 +
+  stat_binhex(
+    data = bucks_shots_15_24 %>% filter(made_shot == "Made"),
+    aes(x = coordinate_x, y = coordinate_y, fill = ..count..),
+    bins = 40
+  ) +
+  coord_fixed() +
+  scale_fill_gradient(
+    low = "#F5F5F5",       # light milkish white
+    high = "#003816",      # Bucks green
+    limits = c(0, 35)      # change gradient limit to make hot spots easier                                for the viewer to read                           
+  ) +
+  facet_wrap(~season, ncol = 5) + # 5x2 facet set up 
+  labs(
+    title = "Milwaukee Bucks Made Shot Density by Season",
+    subtitle = "2015–2024 (Hexbin Density)",
+    fill = "Shot Count"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    strip.text = element_text(size = 14, face = "bold"),
+    panel.spacing = unit(1, "lines"),
+    axis.title = element_blank(), # eliminates x,y labels and tick marks
+    axis.text = element_blank(),
+    axis.ticks = element_blank()
+  )
+```
+
+-   In early years (2015-2017) the Bucks showed less structure and were focused along the mid-range
+
+-   Throughout the middle years (2018-2020) the team started to shift towards a rim and three philosophy
+
+-   Recently (2020-2026) they've focused efforts around the corners and above the break
+
+-   This makes sense due to the team rebuilding it's offense around Giannis and modern spacing techniques
+
+-   When a team has a set of great players they tend to be pretty consistent which lines up with the findings above
+
+# Deep Dive
+
+This decade long chart shows how the Milwaukee Bucks evolved their offensive identity from being scattered and along the mid range to one of the most successful shot profiles in the league.
+
+Between the years of 2015 and 2017 the team was struggled to find structure. They stayed along the mid range and non-corners. They simply didn't have the infrastructure to have consistent rim pressure or a high volume perimeter which led to this scattered, almost disjointed feel. We can see this in the chart below with their shot accuracy being around 30%
+
+In the 2018 chart we start to see a very significant pattern emerge. The team is finding some structure around the 3 point line and closer to the rim. This started with the emergence of Giannis Antetokounmpo in 2017, while he was drafted in 2013 onto the Bucks, the 2016-2027 season was his hit breakthrough and in following years they began to structure the games around his talents.
+
+The bucks won the championship in 2021 which is reflected in the shot chart. The area around the rim shows more pressure than previous years and the 3 point line has a distinct line of made shots.
+
+In more recent years we can see clear efforts being focused in the corners by the very dark areas showing a high concentration of made shots. At the same time they've still retained their characteristic 3 point line pressure until 2024 which shows a slight decrease in success in that area. Despite this slight drop they've still been incredibly successful with this strategy.
+
+When a team hones their skills to such a point as this we tend to see these trends of consistency. Why fix it if it ain't broke? I'm confident that the Bucks will keep with this structure in following years and continue to improve their success around the 3 point line, rim, and corners.
+
+# Extra Insights
+
+```{r, echo=FALSE,message=FALSE,warning=FALSE}
+# Idea: facet data by quarter to show percentage of made/missed shots in each quarter, compare 10 years ago to recent data to show team improvement 
+
+# gather data based on quarter, rename overtime to OT, add levels 
+bucks_shots_quarters <- bucks_shots_15_24 %>%
+  filter(season %in% c(2015, 2024)) %>%
+  mutate(
+    quarter = ifelse(qtr >= 5, "OT", as.character(qtr)),  
+    quarter = factor(qtr, levels = c("1","2","3","4","OT")),  
+    season = as.factor(season)
+  )
+
+# Compute feild goal % (made/total) for each quarter
+
+fg_summary <- bucks_shots_quarters %>%
+  group_by(season, quarter) %>%
+  summarize(FG_percent = mean(ifelse(made_shot == "Made", 1, 0)), .groups = "drop") %>%
+  mutate(FG_percent_label = paste0(round(FG_percent*100,1), "%"))
+
+# plot FG% for each quarter in a horizontal layout with FG% label in the plot for easier viewing
+
+court <- geom_basketball(league = "NBA")
+
+  court +
+  stat_summary_hex(
+    data = bucks_shots_quarters,
+    aes(
+      x = coordinate_x,
+      y = coordinate_y,
+      z = ifelse(made_shot == "Made", 1, 0)
+    ),
+    fun = mean,
+    bins = 20
+  ) +
+  coord_fixed() +
+  scale_fill_gradient(
+    low = "#F5F5F5",
+    high = "#003816"
+  ) +
+  facet_grid(season ~ quarter) +  # horizontal layout: seasons stacked, quarters as columns, clean layout that is much easier to read than vertical
+  geom_text(
+    data = fg_summary,
+    aes(
+      x = 0, y = 47,  # place FG% at top of each court
+      label = FG_percent_label
+    ),
+    inherit.aes = FALSE,
+    color = "black",
+    fontface = "bold",
+    size = 4
+  ) +
+  labs(
+    title = "Milwaukee Bucks FG% by Quarter",
+    subtitle = "2015 vs 2024 (OT combined)",
+    fill = "FG%"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "bottom",
+    strip.text = element_text(size = 12, face = "bold"),
+    axis.title = element_blank(), # cleaning court of x,y labels and ticks
+    axis.text = element_blank(),
+    axis.ticks = element_blank()
+  )
+```
+
+The team has improved their shot accuracy (made shots/total shots) by \~20% (mean of 19.22% increase) since 2015. Where in 2015 the lowest percentage of scores made happened in the 4th quarter, the current 2024 team shows the 4th quarter as being the most productive with 55.9% of shots being made vs in 2015 on 32.6% were made. A suggestion would be to focus on improving their first quarter and overtime shots without compromising their 4th quarter accuracy.
